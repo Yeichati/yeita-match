@@ -1,6 +1,7 @@
-import { Download, ShieldCheck, Sparkles } from '../components/Icons.jsx'
+import { Check, Download, ShieldCheck, Sparkles } from '../components/Icons.jsx'
 import NotesPanel from '../components/NotesPanel.jsx'
 import ProfileExplanation from '../components/ProfileExplanation.jsx'
+import { prenomNom } from '../lib/fiche.js'
 
 // One of the two values of the profile: its expectation and its three behaviours.
 function ValuePanel({ kicker, value }) {
@@ -27,8 +28,9 @@ function ValuePanel({ kicker, value }) {
   )
 }
 
-// End of game (mode "results"), or a saved game imported to write notes (mode "review").
-// Shown to the candidate: a profile name, never a score. The same screen is printed to PDF.
+// End of game (mode "results"), a saved game imported to write notes (mode "review"), or a game saved in the
+// candidate's file and opened again from it (mode "view", read-only). Titled with the candidate's name (Prénom NOM):
+// the profile names are not shown, only their descriptions. Never a score. The same screen is printed to PDF.
 export default function ProfileScreen({
   mode,
   person,
@@ -44,6 +46,9 @@ export default function ProfileScreen({
   printWithNotes,
   onSaveJson,
   onExportPdf,
+  canSaveToFiche,
+  onSaveToFiche,
+  ficheStatus,
 }) {
   const formattedDate = new Date(person.date + 'T12:00:00').toLocaleDateString('fr-FR')
 
@@ -57,7 +62,7 @@ export default function ProfileScreen({
           <span className="eyebrow">
             <Sparkles size={15} /> TON PROFIL
           </span>
-          <h1>{profile.label}</h1>
+          <h1>{prenomNom(person.candidateName)}</h1>
           <p className="profile-combination">
             <span style={{ color: dominant.color }}>{dominant.label}</span>
             <span aria-hidden="true"> › </span>
@@ -65,16 +70,43 @@ export default function ProfileScreen({
           </p>
           <p className="profile-description">{profile.description}</p>
           <div className="host-line">
-            <strong>{person.candidateName}</strong> · avec {person.hostName} · {formattedDate}
+            avec {person.hostName} · {formattedDate}
           </div>
         </div>
         <div className="result-actions no-print">
+          {canSaveToFiche && (
+            <button
+              className="primary"
+              onClick={onSaveToFiche}
+              disabled={ficheStatus === 'envoi' || ficheStatus === 'ok'}
+            >
+              <Check size={17} />{' '}
+              {ficheStatus === 'ok' ? 'Enregistré dans la fiche' : 'Enregistrer dans la fiche'}
+            </button>
+          )}
+          {canSaveToFiche && ficheStatus && (
+            <p className="fiche-status" role="status">
+              {ficheStatus === 'envoi' && 'Enregistrement dans la fiche…'}
+              {ficheStatus === 'ok' &&
+                'Le résultat est dans la fiche EC1 du candidat (encart Yeita Match). Tu peux fermer cet onglet.'}
+              {ficheStatus.startsWith('erreur:') &&
+                'La fiche n’a pas pu enregistrer le résultat. ' + ficheStatus.slice(7)}
+            </p>
+          )}
+          {mode === 'view' && (
+            <button className="primary" onClick={() => onExportPdf(false)}>
+              <Download size={17} /> PDF du profil
+            </button>
+          )}
           {mode === 'results' && (
             <>
               <button className="secondary" onClick={onSaveJson}>
                 <Download size={17} /> Télécharger la partie (.json)
               </button>
-              <button className="primary" onClick={() => onExportPdf(false)}>
+              <button
+                className={canSaveToFiche ? 'secondary' : 'primary'}
+                onClick={() => onExportPdf(false)}
+              >
                 <Download size={17} /> PDF du profil
               </button>
             </>

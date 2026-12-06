@@ -1,15 +1,4 @@
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Compass,
-  HeartHandshake,
-  Sparkles,
-  Target,
-} from '../components/Icons.jsx'
-
-// Decorative icon per card position.
-const CARD_ICONS = [Compass, HeartHandshake, Target, Sparkles]
+import { ArrowLeft, ArrowRight, Check } from '../components/Icons.jsx'
 
 const TEXTS = {
   2: {
@@ -82,7 +71,6 @@ export default function PlayScreen({
       >
         {round.cards.map((card, i) => {
           const chosen = selected.includes(card.id)
-          const Icon = CARD_ICONS[i % CARD_ICONS.length]
           return (
             <button
               key={card.id}
@@ -92,9 +80,6 @@ export default function PlayScreen({
               aria-pressed={chosen}
               onClick={() => onPick(card.id)}
             >
-              <span className="choice-icon">
-                <Icon size={23} strokeWidth={1.8} />
-              </span>
               <span className="choice-name">{card.label}</span>
               <span className="choice-rank">{chosen ? 'Sélectionnée' : 'Choisir cette carte'}</span>
               {chosen && (
