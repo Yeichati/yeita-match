@@ -3,6 +3,7 @@ import SiteFooter from './components/SiteFooter.jsx'
 import SiteHeader from './components/SiteHeader.jsx'
 import { NOTE_MAX_LENGTH } from './components/NotesPanel.jsx'
 import { downloadJson, exportFileName, printWithTitle } from './lib/exports.js'
+import { encodeGame, readLink } from './lib/fiche.js'
 import { profiles, situations, tiebreakSituations, values } from './lib/gameData.js'
 import {
   cardValueIndex,
@@ -17,9 +18,11 @@ import PlayScreen from './screens/PlayScreen.jsx'
 import ProfileScreen from './screens/ProfileScreen.jsx'
 import WelcomeScreen from './screens/WelcomeScreen.jsx'
 
+// Opened from a candidate's EC1 sheet: the sheet address and the names come with the link (see lib/fiche.js).
+const LINK = readLink(window.location)
 const EMPTY_PERSON = {
-  candidateName: '',
-  hostName: '',
+  candidateName: LINK.candidat,
+  hostName: LINK.maitre,
   date: new Date().toLocaleDateString('en-CA'),
 }
 const VALUE_IDS = values.map((v) => v.id)
@@ -35,23 +38,51 @@ function rankingOf(deck, answers, tiebreaks) {
   )
 }
 
+// A game saved in a candidate's file, opened with #voir=… to look at the result again: null if absent or invalid.
+function gameToView() {
+  if (!LINK.voir) return null
+  try {
+    const session = parseSession(
+      LINK.voir,
+      situations,
+      tiebreakSituations,
+      VALUE_IDS,
+      NOTE_MAX_LENGTH,
+    )
+    return rankingOf(session.deck, session.answers, session.tiebreaks).pending ? null : session
+  } catch {
+    return null
+  }
+}
+const VIEWED = gameToView()
+
 // Stages: "welcome" → "play" (rounds) → "tiebreak" (only on a tie, 1 or 2 rounds) → "results".
 // "review" is reached by importing a saved game, to write notes after the interview.
+// "view" shows a game saved in a candidate's file (#voir=…), read-only.
 export default function App() {
-  const [stage, setStage] = useState('welcome')
+  const [stage, setStage] = useState(VIEWED ? 'view' : 'welcome')
   const [setupOpen, setSetupOpen] = useState(false)
-  const [person, setPerson] = useState(EMPTY_PERSON)
-  const [deck, setDeck] = useState([])
+  const [person, setPerson] = useState(
+    VIEWED
+      ? {
+          candidateName: VIEWED.candidateName,
+          hostName: VIEWED.hostName,
+          date: VIEWED.date,
+        }
+      : EMPTY_PERSON,
+  )
+  const [deck, setDeck] = useState(VIEWED ? VIEWED.deck : [])
   const [index, setIndex] = useState(0)
-  const [answers, setAnswers] = useState({})
-  const [tiebreaks, setTiebreaks] = useState([])
+  const [answers, setAnswers] = useState(VIEWED ? VIEWED.answers : {})
+  const [tiebreaks, setTiebreaks] = useState(VIEWED ? VIEWED.tiebreaks : [])
   const [tiebreakRound, setTiebreakRound] = useState(null)
   const [tiebreakPick, setTiebreakPick] = useState([])
-  const [notes, setNotes] = useState({})
+  const [notes, setNotes] = useState(VIEWED ? VIEWED.notes : {})
+  const [ficheStatus, setFicheStatus] = useState('')
   const [printWithNotes, setPrintWithNotes] = useState(true)
   const [importError, setImportError] = useState('')
 
-  const showsProfile = stage === 'results' || stage === 'review'
+  const showsProfile = stage === 'results' || stage === 'review' || stage === 'view'
   const round = deck[index]
   const selected = round ? answers[round.id] || [] : []
   const ranking = useMemo(
@@ -154,6 +185,39 @@ export default function App() {
     )
   }
 
+  // « Enregistrer dans la fiche » : the game goes back to the candidate's EC1 sheet. When the sheet opened the game
+  // (same browser), it receives the game by message and answers; otherwise the game opens the sheet with the game in
+  // the URL fragment, and the sheet saves it on arrival.
+  function saveToFiche() {
+    if (!LINK.fiche) return
+    const game = serializeSession({ person, deck, answers, tiebreaks, notes })
+    const origin = LINK.fiche.origin
+    const fallback = () =>
+      window.location.assign(LINK.fiche.href + '#yeita-match=' + encodeGame(game))
+    const opener = window.opener
+    if (!opener || opener.closed) return fallback()
+    setFicheStatus('envoi')
+    let answered = false
+    const onAnswer = (event) => {
+      if (event.origin !== origin || event.data?.type !== 'yeita-match-enregistre') return
+      answered = true
+      window.removeEventListener('message', onAnswer)
+      setFicheStatus(event.data.ok ? 'ok' : 'erreur:' + (event.data.message || ''))
+    }
+    window.addEventListener('message', onAnswer)
+    try {
+      opener.postMessage({ type: 'yeita-match-session', session: game }, origin)
+    } catch {
+      window.removeEventListener('message', onAnswer)
+      return fallback()
+    }
+    setTimeout(() => {
+      if (answered) return
+      window.removeEventListener('message', onAnswer)
+      fallback()
+    }, 2500)
+  }
+
   async function importJson(event) {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -254,6 +318,9 @@ export default function App() {
             printWithNotes={printWithNotes}
             onSaveJson={saveJson}
             onExportPdf={exportPdf}
+            canSaveToFiche={!!LINK.fiche && stage !== 'view'}
+            onSaveToFiche={saveToFiche}
+            ficheStatus={ficheStatus}
           />
         )}
       </main>

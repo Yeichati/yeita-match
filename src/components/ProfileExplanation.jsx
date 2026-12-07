@@ -1,5 +1,5 @@
 // Shows how the candidate's cards led to the profile: cards chosen per value (a count, not a score)
-// and the 12 profiles with the one obtained highlighted. Shown under the profile and printed.
+// and the 12 profiles (their descriptions, without names) with the one obtained highlighted. Shown under the profile and printed.
 
 import { useInView } from '../lib/useInView.js'
 
@@ -82,7 +82,6 @@ export default function ProfileExplanation({ values, profiles, profile, cards, t
                   <span className="tile-combo">
                     {labelOf(p.dominant)} › {labelOf(p.second)}
                   </span>
-                  <strong>{p.label}</strong>
                   <span className="tile-description">{p.description}</span>
                   {current && <span className="tile-badge">Ton profil</span>}
                 </div>
